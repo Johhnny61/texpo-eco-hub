@@ -1,100 +1,127 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useApp } from '@/contexts/AppContext';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft } from 'lucide-react';
-import { toast } from 'sonner';
 
-const Login = () => {
+export default function Login() {
   const navigate = useNavigate();
-  const { login } = useApp();
+  const { toast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (login(email, password)) {
-      toast.success('Вход выполнен успешно!');
-      navigate('/dashboard');
-    } else {
-      toast.error('Неверный email или пароль');
+    
+    if (!email || !password) {
+      toast({
+        title: 'Ошибка',
+        description: 'Пожалуйста, заполните все поля',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) throw error;
+
+      if (data.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', data.user.id)
+          .single();
+
+        toast({
+          title: 'Успешно!',
+          description: 'Вход выполнен',
+        });
+
+        // Redirect based on role
+        if (profile?.role === 'admin') {
+          navigate('/admin');
+        } else if (profile?.role === 'volunteer') {
+          navigate('/validate');
+        } else {
+          navigate('/dashboard');
+        }
+      }
+    } catch (error: any) {
+      toast({
+        title: 'Ошибка входа',
+        description: error.message || 'Неверный email или пароль',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background py-12 px-4">
-      <div className="container mx-auto max-w-md">
-        <div className="mb-8">
-          <Link to="/">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              На главную
-            </Button>
-          </Link>
-        </div>
+    <div className="min-h-screen bg-gradient-to-br from-primary via-primary-dark to-accent flex items-center justify-center p-6">
+      <div className="w-full max-w-md">
+        <Link to="/" className="inline-flex items-center text-white mb-6 hover:opacity-80 transition-opacity">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          На главную
+        </Link>
 
-        <Card className="shadow-xl">
+        <Card>
           <CardHeader>
-            <CardTitle className="text-3xl">Вход в систему</CardTitle>
-            <CardDescription>
-              Войдите для доступа к личному кабинету
-            </CardDescription>
+            <CardTitle>Вход в систему</CardTitle>
+            <CardDescription>Войдите в свой аккаунт TEXPO</CardDescription>
           </CardHeader>
+
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
                   id="email"
                   type="email"
-                  placeholder="example@mail.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="your@email.com"
                   required
                 />
               </div>
-              <div>
+
+              <div className="space-y-2">
                 <Label htmlFor="password">Пароль</Label>
                 <Input
                   id="password"
                   type="password"
-                  placeholder="Введите пароль"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                 />
               </div>
-              <Button type="submit" className="w-full">
-                Войти
-              </Button>
-            </form>
 
-            <div className="mt-6 p-4 bg-muted rounded-lg">
-              <p className="text-sm font-medium mb-2">Тестовые аккаунты:</p>
-              <ul className="text-sm text-muted-foreground space-y-1">
-                <li>• admin@test.com (Администратор)</li>
-                <li>• user1@test.com (Участник)</li>
-                <li>• volunteer@test.com (Волонтер)</li>
-                <li className="mt-2 text-xs">Пароль для всех: password</li>
-              </ul>
-            </div>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? 'Вход...' : 'Войти'}
+              </Button>
+
+              <div className="text-center text-sm text-muted-foreground">
+                Нет аккаунта?{' '}
+                <Link to="/register" className="text-primary hover:underline">
+                  Зарегистрироваться
+                </Link>
+              </div>
+            </form>
           </CardContent>
         </Card>
-
-        <div className="mt-6 text-center">
-          <p className="text-sm text-muted-foreground">
-            Нет аккаунта?{' '}
-            <Link to="/register" className="text-primary hover:underline">
-              Зарегистрироваться
-            </Link>
-          </p>
-        </div>
       </div>
     </div>
   );
-};
-
-export default Login;
+}

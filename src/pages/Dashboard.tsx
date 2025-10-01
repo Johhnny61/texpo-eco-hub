@@ -1,210 +1,354 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { useApp } from '@/contexts/AppContext';
-import { LogOut, Upload, QrCode, CheckCircle, Clock, XCircle, AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
+import { LogOut, Upload, Bell, CheckCircle, Clock, XCircle, AlertCircle } from 'lucide-react';
 import QRCode from 'react-qr-code';
 
-const Dashboard = () => {
+export default function Dashboard() {
   const navigate = useNavigate();
-  const { currentUser, logout, uploadReceipt, roles } = useApp();
+  const { toast } = useToast();
+  const [profile, setProfile] = useState<any>(null);
+  const [stages, setStages] = useState<any[]>([]);
+  const [participantStages, setParticipantStages] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedStage, setSelectedStage] = useState<any>(null);
+  const [stageData, setStageData] = useState({ comment: '', file: null as File | null });
 
-  if (!currentUser) {
-    navigate('/login');
-    return null;
-  }
+  useEffect(() => {
+    loadData();
+    subscribeToNotifications();
+  }, []);
 
-  const handleLogout = () => {
-    logout();
-    toast.success('Вы вышли из системы');
-    navigate('/');
-  };
+  const loadData = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
 
-  const handleUploadReceipt = () => {
-    const mockReceiptUrl = `receipt-${Date.now()}.jpg`;
-    uploadReceipt(currentUser.id, mockReceiptUrl);
-    toast.success('Чек загружен и отправлен на проверку');
-  };
+      // Load profile
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single();
+      setProfile(profileData);
 
-  const userRole = roles.find((r) => r.id === currentUser.roleId);
+      // Load stages
+      const { data: stagesData } = await supabase
+        .from('stages')
+        .select('*')
+        .eq('is_active', true)
+        .order('order_index');
+      setStages(stagesData || []);
 
-  const getStatusInfo = () => {
-    switch (currentUser.paymentStatus) {
-      case 'pending':
-        return {
-          icon: Clock,
-          label: 'Ожидание оплаты',
-          color: 'bg-warning/10 text-warning border-warning/20',
-          description: 'Пожалуйста, загрузите чек об оплате',
-        };
-      case 'awaiting_verification':
-        return {
-          icon: AlertCircle,
-          label: 'На проверке',
-          color: 'bg-primary/10 text-primary border-primary/20',
-          description: 'Администратор проверяет ваш платеж',
-        };
-      case 'confirmed':
-        return {
-          icon: CheckCircle,
-          label: 'Оплата подтверждена',
-          color: 'bg-success/10 text-success border-success/20',
-          description: 'Ваш билет готов',
-        };
-      case 'rejected':
-        return {
-          icon: XCircle,
-          label: 'Оплата отклонена',
-          color: 'bg-destructive/10 text-destructive border-destructive/20',
-          description: 'Пожалуйста, загрузите корректный чек',
-        };
+      // Load participant stages
+      const { data: participantStagesData } = await supabase
+        .from('participant_stages')
+        .select('*, stages(*)')
+        .eq('participant_id', user.id);
+      setParticipantStages(participantStagesData || []);
+
+      // Load notifications
+      const { data: notificationsData } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+      setNotifications(notificationsData || []);
+
+    } catch (error) {
+      console.error('Error loading data:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const statusInfo = getStatusInfo();
-  const StatusIcon = statusInfo.icon;
+  const subscribeToNotifications = () => {
+    const channel = supabase
+      .channel('notifications')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+        },
+        (payload) => {
+          setNotifications((prev) => [payload.new, ...prev]);
+          toast({
+            title: 'Новое уведомление',
+            description: payload.new.title,
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate('/');
+  };
+
+  const handleSubmitStage = async () => {
+    if (!selectedStage || !profile) return;
+
+    try {
+      let fileUrl = null;
+
+      // Upload file if exists
+      if (stageData.file) {
+        const fileExt = stageData.file.name.split('.').pop();
+        const fileName = `${profile.id}/${selectedStage.id}/${Date.now()}.${fileExt}`;
+        
+        const { error: uploadError } = await supabase.storage
+          .from('documents')
+          .upload(fileName, stageData.file);
+
+        if (uploadError) throw uploadError;
+
+        const { data: { publicUrl } } = supabase.storage
+          .from('documents')
+          .getPublicUrl(fileName);
+        
+        fileUrl = publicUrl;
+      }
+
+      // Create or update participant stage
+      const { error } = await supabase
+        .from('participant_stages')
+        .upsert({
+          participant_id: profile.id,
+          stage_id: selectedStage.id,
+          status: 'in_review',
+          submitted_data: {
+            comment: stageData.comment,
+            file_url: fileUrl,
+          },
+          submitted_at: new Date().toISOString(),
+        });
+
+      if (error) throw error;
+
+      toast({
+        title: 'Успешно!',
+        description: 'Данные отправлены на проверку',
+      });
+
+      setSelectedStage(null);
+      setStageData({ comment: '', file: null });
+      loadData();
+    } catch (error: any) {
+      toast({
+        title: 'Ошибка',
+        description: error.message,
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const getStageStatus = (stage: any) => {
+    const participantStage = participantStages.find((ps) => ps.stage_id === stage.id);
+    if (!participantStage) return 'pending';
+    return participantStage.status;
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'approved':
+        return <CheckCircle className="h-5 w-5 text-green-500" />;
+      case 'in_review':
+        return <Clock className="h-5 w-5 text-yellow-500" />;
+      case 'rejected':
+        return <XCircle className="h-5 w-5 text-red-500" />;
+      default:
+        return <AlertCircle className="h-5 w-5 text-gray-400" />;
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'approved':
+        return 'Подтверждено';
+      case 'in_review':
+        return 'На проверке';
+      case 'rejected':
+        return 'Отклонено';
+      default:
+        return 'Ожидает';
+    }
+  };
+
+  const allStagesApproved = stages.every((stage) => getStageStatus(stage) === 'approved');
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card">
-        <div className="container mx-auto max-w-6xl px-4 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Личный кабинет</h1>
-          <Button onClick={handleLogout} variant="outline">
-            <LogOut className="w-4 h-4 mr-2" />
-            Выйти
-          </Button>
+    <div className="min-h-screen bg-gradient-to-br from-primary/5 to-accent/5">
+      <header className="bg-white border-b shadow-sm">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+          <h1 className="text-2xl font-bold text-primary">TEXPO</h1>
+          <div className="flex items-center gap-4">
+            <span className="text-sm text-muted-foreground">
+              {profile?.first_name} {profile?.last_name}
+            </span>
+            <Badge>{profile?.role}</Badge>
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              <LogOut className="h-4 w-4 mr-2" />
+              Выйти
+            </Button>
+          </div>
         </div>
       </header>
 
-      <div className="container mx-auto max-w-6xl px-4 py-8 space-y-6">
-        {/* User Info */}
-        <Card className="shadow-lg">
-          <CardHeader>
-            <div className="flex justify-between items-start">
-              <div>
-                <CardTitle className="text-2xl">
-                  {currentUser.firstName} {currentUser.lastName}
-                </CardTitle>
-                <CardDescription className="mt-2 space-y-1">
-                  <p>{currentUser.email}</p>
-                  <p>{currentUser.phone}</p>
-                  {currentUser.company && <p>{currentUser.company} • {currentUser.position}</p>}
-                </CardDescription>
-              </div>
-              <Badge variant="secondary" className="text-sm">
-                {userRole?.name}
-              </Badge>
-            </div>
-          </CardHeader>
-        </Card>
-
-        {/* Payment Status */}
-        <Card className={`shadow-lg border-2 ${statusInfo.color}`}>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <StatusIcon className="w-8 h-8" />
-              <div>
-                <CardTitle>{statusInfo.label}</CardTitle>
-                <CardDescription>{statusInfo.description}</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          {currentUser.paymentStatus !== 'confirmed' && (
-            <CardContent>
-              {(currentUser.paymentStatus === 'pending' || currentUser.paymentStatus === 'rejected') && (
-                <Button onClick={handleUploadReceipt} className="w-full sm:w-auto">
-                  <Upload className="w-4 h-4 mr-2" />
-                  Загрузить чек
-                </Button>
-              )}
-              {currentUser.receiptUrl && (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Чек загружен: {currentUser.receiptUrl}
-                </p>
-              )}
-            </CardContent>
-          )}
-        </Card>
-
-        {/* Ticket */}
-        {currentUser.paymentStatus === 'confirmed' && currentUser.ticketId && (
-          <Card className="shadow-lg">
+      <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {/* Notifications */}
+        {notifications.length > 0 && (
+          <Card>
             <CardHeader>
-              <div className="flex items-center gap-2">
-                <QrCode className="w-6 h-6 text-primary" />
-                <CardTitle>Ваш билет</CardTitle>
-              </div>
-              <CardDescription>
-                Покажите этот QR-код на входе
-              </CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                <Bell className="h-5 w-5" />
+                Уведомления
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col items-center space-y-4">
-              <div className="bg-white p-4 rounded-lg">
-                <QRCode value={currentUser.ticketId} size={200} />
-              </div>
-              <div className="text-center space-y-2">
-                <p className="font-mono text-sm text-muted-foreground">
-                  {currentUser.ticketId}
-                </p>
-                {userRole && (
-                  <div className="mt-4 p-4 bg-muted rounded-lg">
-                    <p className="text-sm font-medium mb-2">Разрешенные дни посещения:</p>
-                    <div className="flex flex-wrap gap-2 justify-center">
-                      {userRole.allowedDays.map((day) => (
-                        <Badge key={day} variant="secondary">
-                          {day === 'monday' && 'Понедельник'}
-                          {day === 'tuesday' && 'Вторник'}
-                          {day === 'wednesday' && 'Среда'}
-                          {day === 'thursday' && 'Четверг'}
-                          {day === 'friday' && 'Пятница'}
-                          {day === 'saturday' && 'Суббота'}
-                          {day === 'sunday' && 'Воскресенье'}
-                        </Badge>
-                      ))}
+            <CardContent className="space-y-2">
+              {notifications.slice(0, 3).map((notif) => (
+                <div key={notif.id} className="p-3 bg-muted rounded-lg">
+                  <div className="font-semibold">{notif.title}</div>
+                  <div className="text-sm text-muted-foreground">{notif.message}</div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Stages Progress */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Прогресс регистрации</CardTitle>
+            <CardDescription>Выполните все этапы для получения билета</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {stages.map((stage) => {
+              const status = getStageStatus(stage);
+              const participantStage = participantStages.find((ps) => ps.stage_id === stage.id);
+
+              return (
+                <div key={stage.id} className="border rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                      {getStatusIcon(status)}
+                      <div>
+                        <div className="font-semibold">{stage.name}</div>
+                        <div className="text-sm text-muted-foreground">{stage.description}</div>
+                      </div>
                     </div>
+                    <Badge variant={status === 'approved' ? 'default' : 'secondary'}>
+                      {getStatusLabel(status)}
+                    </Badge>
                   </div>
-                )}
+
+                  {participantStage?.admin_comment && status === 'rejected' && (
+                    <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded text-sm">
+                      <strong>Комментарий администратора:</strong> {participantStage.admin_comment}
+                    </div>
+                  )}
+
+                  {status === 'pending' || status === 'rejected' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setSelectedStage(stage)}
+                    >
+                      Отправить данные
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        {/* QR Code Ticket */}
+        {allStagesApproved && profile && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Ваш билет</CardTitle>
+              <CardDescription>Покажите этот QR-код на входе</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col items-center">
+              <div className="bg-white p-6 rounded-lg shadow-lg">
+                <QRCode value={`${window.location.origin}/validate?ticket=${profile.id}`} size={200} />
+              </div>
+              <div className="mt-4 text-center">
+                <div className="font-semibold">
+                  {profile.first_name} {profile.last_name}
+                </div>
+                <div className="text-sm text-muted-foreground">{profile.company}</div>
+                <Badge className="mt-2">{profile.role}</Badge>
               </div>
             </CardContent>
           </Card>
         )}
+      </main>
 
-        {/* Quick Links */}
-        {userRole?.canAccessAdminPanel && (
-          <Card className="shadow-lg">
+      {/* Submit Stage Modal */}
+      {selectedStage && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-6 z-50">
+          <Card className="max-w-md w-full">
             <CardHeader>
-              <CardTitle>Быстрые ссылки</CardTitle>
+              <CardTitle>{selectedStage.name}</CardTitle>
+              <CardDescription>{selectedStage.description}</CardDescription>
             </CardHeader>
-            <CardContent className="flex gap-4">
-              <Button onClick={() => navigate('/admin')} variant="outline">
-                Админ-панель
-              </Button>
-              {userRole?.canValidateTickets && (
-                <Button onClick={() => navigate('/validate')} variant="outline">
-                  Веб-сканер
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Комментарий</Label>
+                <Textarea
+                  value={stageData.comment}
+                  onChange={(e) => setStageData({ ...stageData, comment: e.target.value })}
+                  placeholder="Дополнительная информация..."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Файл (опционально)</Label>
+                <Input
+                  type="file"
+                  onChange={(e) => setStageData({ ...stageData, file: e.target.files?.[0] || null })}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setSelectedStage(null)} className="flex-1">
+                  Отмена
                 </Button>
-              )}
+                <Button onClick={handleSubmitStage} className="flex-1">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Отправить
+                </Button>
+              </div>
             </CardContent>
           </Card>
-        )}
-
-        {userRole?.canValidateTickets && !userRole.canAccessAdminPanel && (
-          <Card className="shadow-lg">
-            <CardHeader>
-              <CardTitle>Быстрые ссылки</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={() => navigate('/validate')} variant="outline">
-                Веб-сканер
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
-};
-
-export default Dashboard;
+}

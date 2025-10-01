@@ -20,14 +20,14 @@ const Landing = () => {
               15-20 марта 2025 • Москва, МВЦ "Крокус Экспо"
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
+              <Link to="/login">
+                <Button size="lg" variant="secondary" className="w-full sm:w-auto text-lg px-8">
+                  Войти
+                </Button>
+              </Link>
               <Link to="/register">
                 <Button size="lg" variant="secondary" className="w-full sm:w-auto text-lg px-8">
                   Зарегистрироваться
-                </Button>
-              </Link>
-              <Link to="/login">
-                <Button size="lg" variant="outline" className="w-full sm:w-auto text-lg px-8 border-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/10">
-                  Войти в систему
                 </Button>
               </Link>
             </div>
@@ -137,103 +137,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Roles Section */}
-      <section className="py-16 px-4 bg-muted/50">
-        <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Выберите роль</h2>
-            <p className="text-lg text-muted-foreground">
-              Зарегистрируйтесь в системе для участия в выставке
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            <Card className="shadow-lg hover:shadow-xl transition-shadow">
-              <CardHeader>
-                <CardTitle className="text-2xl">Участник</CardTitle>
-                <CardDescription className="text-base">
-                  Посетители и представители компаний
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Доступ к выставочным зонам</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Участие в конференциях</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Электронный билет с QR-кодом</span>
-                  </li>
-                </ul>
-                <Link to="/register" className="block">
-                  <Button className="w-full">Зарегистрироваться</Button>
-                </Link>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-lg hover:shadow-xl transition-shadow border-primary/20">
-              <CardHeader>
-                <CardTitle className="text-2xl">VIP участник</CardTitle>
-                <CardDescription className="text-base">
-                  Расширенный доступ к мероприятиям
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Все преимущества участника</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Доступ к VIP-зонам</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Расширенное расписание посещений</span>
-                  </li>
-                </ul>
-                <Link to="/register" className="block">
-                  <Button className="w-full">Зарегистрироваться</Button>
-                </Link>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-lg hover:shadow-xl transition-shadow">
-              <CardHeader>
-                <CardTitle className="text-2xl">Волонтер</CardTitle>
-                <CardDescription className="text-base">
-                  Помощь в организации выставки
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Помощь участникам</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Валидация билетов</span>
-                  </li>
-                  <li className="flex items-start">
-                    <CheckCircle className="w-5 h-5 text-success mr-2 flex-shrink-0 mt-0.5" />
-                    <span>Доступ к веб-сканеру</span>
-                  </li>
-                </ul>
-                <Link to="/register" className="block">
-                  <Button className="w-full">Зарегистрироваться</Button>
-                </Link>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </section>
 
       {/* Footer */}
       <footer className="bg-card py-8 px-4 border-t">
