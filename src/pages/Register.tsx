@@ -19,11 +19,7 @@ export default function Register() {
     password: '',
     confirmPassword: '',
     role: 'standard' as 'standard' | 'vip',
-    firstName: '',
-    lastName: '',
     phone: '',
-    company: '',
-    position: '',
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -58,10 +54,10 @@ export default function Register() {
       }
     }
     if (step === 2) {
-      if (!formData.firstName || !formData.lastName || !formData.phone) {
+      if (!formData.phone) {
         toast({
           title: 'Ошибка',
-          description: 'Пожалуйста, заполните обязательные поля',
+          description: 'Введите номер телефона',
           variant: 'destructive',
         });
         return;
@@ -75,15 +71,6 @@ export default function Register() {
   };
 
   const handleSubmit = async () => {
-    if (!formData.company || !formData.position) {
-      toast({
-        title: 'Ошибка',
-        description: 'Пожалуйста, заполните все поля',
-        variant: 'destructive',
-      });
-      return;
-    }
-
     setLoading(true);
 
     try {
@@ -93,9 +80,8 @@ export default function Register() {
         options: {
           emailRedirectTo: `${window.location.origin}/dashboard`,
           data: {
-            first_name: formData.firstName,
-            last_name: formData.lastName,
             role: formData.role,
+            phone: formData.phone,
           },
         },
       });
@@ -103,26 +89,19 @@ export default function Register() {
       if (authError) throw authError;
 
       if (authData.user) {
-        // Update profile with additional information
-        const { error: profileError } = await supabase
+        // persist phone in profiles
+        const { error: profErr } = await supabase
           .from('profiles')
-          .update({
-            phone: formData.phone,
-            company: formData.company,
-            position: formData.position,
-          })
+          .update({ phone: formData.phone })
           .eq('id', authData.user.id);
-
-        if (profileError) throw profileError;
+        if (profErr) throw profErr;
 
         toast({
           title: 'Успешно!',
-          description: 'Регистрация завершена. Перенаправляем в личный кабинет...',
+          description: 'Регистрация завершена. Подтвердите почту и войдите.',
         });
 
-        setTimeout(() => {
-          navigate('/dashboard');
-        }, 1500);
+        navigate('/login');
       }
     } catch (error: any) {
       toast({
@@ -146,7 +125,7 @@ export default function Register() {
         <Card>
           <CardHeader>
             <CardTitle>Регистрация участника</CardTitle>
-            <CardDescription>Шаг {step} из 3</CardDescription>
+          <CardDescription>Шаг {step} из 2</CardDescription>
             <div className="flex gap-2 mt-4">
               {[1, 2, 3].map((s) => (
                 <div
@@ -200,28 +179,7 @@ export default function Register() {
                   />
                 </div>
 
-                <div className="space-y-3">
-                  <Label>Выберите тариф</Label>
-                  <RadioGroup
-                    value={formData.role}
-                    onValueChange={(value) => setFormData({ ...formData, role: value as 'standard' | 'vip' })}
-                  >
-                    <div className="flex items-center space-x-2 border rounded-lg p-4 hover:border-primary transition-colors cursor-pointer">
-                      <RadioGroupItem value="standard" id="standard" />
-                      <Label htmlFor="standard" className="flex-1 cursor-pointer">
-                        <div className="font-semibold">Стандарт</div>
-                        <div className="text-sm text-muted-foreground">Базовое участие в выставке</div>
-                      </Label>
-                    </div>
-                    <div className="flex items-center space-x-2 border rounded-lg p-4 hover:border-primary transition-colors cursor-pointer">
-                      <RadioGroupItem value="vip" id="vip" />
-                      <Label htmlFor="vip" className="flex-1 cursor-pointer">
-                        <div className="font-semibold">VIP</div>
-                        <div className="text-sm text-muted-foreground">Расширенные возможности и привилегии</div>
-                      </Label>
-                    </div>
-                  </RadioGroup>
-                </div>
+                
 
                 <Button onClick={handleNext} className="w-full">
                   Далее
@@ -232,29 +190,6 @@ export default function Register() {
 
             {step === 2 && (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">Имя *</Label>
-                    <Input
-                      id="firstName"
-                      name="firstName"
-                      value={formData.firstName}
-                      onChange={handleChange}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Фамилия *</Label>
-                    <Input
-                      id="lastName"
-                      name="lastName"
-                      value={formData.lastName}
-                      onChange={handleChange}
-                      required
-                    />
-                  </div>
-                </div>
-
                 <div className="space-y-2">
                   <Label htmlFor="phone">Телефон *</Label>
                   <Input
@@ -263,58 +198,14 @@ export default function Register() {
                     type="tel"
                     value={formData.phone}
                     onChange={handleChange}
-                    placeholder="+7 (999) 123-45-67"
+                    placeholder="+996 (555) 55-55-55"
                     required
                   />
                 </div>
-
-                <div className="flex gap-4">
-                  <Button variant="outline" onClick={handleBack} className="flex-1">
-                    <ArrowLeft className="mr-2 h-4 w-4" />
-                    Назад
-                  </Button>
-                  <Button onClick={handleNext} className="flex-1">
-                    Далее
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="company">Компания *</Label>
-                  <Input
-                    id="company"
-                    name="company"
-                    value={formData.company}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="position">Должность *</Label>
-                  <Input
-                    id="position"
-                    name="position"
-                    value={formData.position}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="flex gap-4">
-                  <Button variant="outline" onClick={handleBack} className="flex-1" disabled={loading}>
-                    <ArrowLeft className="mr-2 h-4 w-4" />
-                    Назад
-                  </Button>
-                  <Button onClick={handleSubmit} className="flex-1" disabled={loading}>
-                    {loading ? 'Регистрация...' : 'Завершить регистрацию'}
-                    <Check className="ml-2 h-4 w-4" />
-                  </Button>
-                </div>
+                <Button onClick={handleSubmit} className="w-full" disabled={loading}>
+                  {loading ? 'Регистрация...' : 'Завершить регистрацию'}
+                  <Check className="ml-2 h-4 w-4" />
+                </Button>
               </div>
             )}
 
